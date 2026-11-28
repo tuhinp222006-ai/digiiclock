@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Voice Task Clock - Fixed Per-Day Storage</title>
+<style>
+:root{--bg:#080c1a;--card:rgba(18,25,48,.88);--border:rgba(255,255,255,.12);--text:#f3f6ff;--muted:#9aa7cc;--accent:#38bdf8;--accent2:#818cf8;--success:#34d399;--danger:#fb7185}
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,sans-serif}
+body{min-height:100vh;background:radial-gradient(circle at top,#151f42 0%,var(--bg) 72%);color:var(--text);display:flex;justify-content:center;padding:20px;transition:background .5s}
+body.night{background:#000 !important;color:#e5e7eb}
+body.night .card{background:#0a0a0a !important;border-color:#222}
+.container{width:100%;max-width:1040px;display:grid;grid-template-columns:1fr 1.3fr;gap:22px}
+@media(max-width:820px){.container{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:16px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.clock-panel{align-items:center;justify-content:center;text-align:center}
+.clock-panel.clock-off .ring-wrap,.clock-panel.clock-off .date-text{opacity:.45}
+.top-bar{width:100%;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ai-badge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.35);color:var(--accent);font-size:.8rem;font-weight:600}
+.ai-badge.off-mode{background:rgba(251,113,133,.14);border-color:rgba(251,113,133,.35);color:var(--danger)}
+.pulse-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent);animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.4)}}
+.on-off-group{display:inline-flex;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:rgba(9,13,28,.85)}
+.seg-btn{padding:6px 12px;font-size:.78rem;font-weight:700;background:transparent;color:var(--muted);border:none;cursor:pointer}
+.seg-btn.on-btn.active{background:rgba(52,211,153,.25);color:var(--success)}
+.seg-btn.off-btn.active{background:rgba(251,113,133,.25);color:var(--danger)}
+.ring-wrap{position:relative;width:220px;height:220px;display:flex;align-items:center;justify-content:center}
+svg.progress-ring{transform:rotate(-90deg);width:220px;height:220px}
+.ring-bg{fill:none;stroke:rgba(255,255,255,.08);stroke-width:10}.ring-fg{fill:none;stroke:url(#clockGrad);stroke-width:10;stroke-linecap:round;stroke-dasharray:628;stroke-dashoffset:628}
+.time-overlay{position:absolute;display:flex;flex-direction:column;align-items:center}
+.digital-time{font-size:2.25rem;font-weight:800}.ampm{font-size:.88rem;color:var(--accent);font-weight:700}
+.date-text{color:var(--muted);font-size:.9rem}
+.next-up{width:100%;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--border);font-size:.85rem;color:var(--muted)}
+.next-up strong{color:var(--text);display:block;margin-top:3px}
+h2{font-size:1.15rem}label{font-size:.78rem;color:var(--muted);font-weight:600;display:block;margin-bottom:5px}
+.input-grid{display:grid;grid-template-columns:1fr 145px;gap:10px}
+@media(max-width:480px){.input-grid{grid-template-columns:1fr}}
+.order-input-wrap{display:flex;gap:8px}
+input[type=text],input[type=time],select{width:100%;padding:11px 13px;border-radius:11px;border:1px solid var(--border);background:rgba(9,13,28,.9);color:var(--text);font-size:.92rem;outline:none}
+.mic-btn{flex-shrink:0;padding:0 13px;border-radius:11px;border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.14);color:var(--accent);font-weight:700;cursor:pointer}
+.mic-btn.listening{background:rgba(251,113,133,.22);color:#fecdd3}
+.voice-status{font-size:.78rem;color:var(--muted)}
+.repeat-pill{display:flex;justify-content:space-between;gap:10px;padding:9px 13px;border-radius:10px;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.3);font-size:.83rem;color:#a7f3d0}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap}
+button{padding:10px 15px;border:none;border-radius:11px;font-weight:600;font-size:.88rem;cursor:pointer}
+.btn-primary{flex:1;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#06101f}
+.btn-ghost{background:rgba(255,255,255,.08);color:var(--text);border:1px solid var(--border)}
+.btn-ai{background:rgba(139,92,246,.2);border:1px solid rgba(139,92,246,.5);color:#ddd6fe}
+.task-list{display:flex;flex-direction:column;gap:10px;max-height:255px;overflow-y:auto}
+.task-item{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--border)}
+.task-item.disabled-task{opacity:.52;border-style:dashed}
+.task-info{display:flex;flex-direction:column;gap:4px}.task-title{font-weight:600}.task-sub{font-size:.79rem;color:#bae6fd}
+.task-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}.task-time{font-size:.8rem;color:var(--accent);font-weight:600}
+.badge-repeat,.badge-once,.badge-off,.badge-priority{font-size:.72rem;padding:2px 8px;border-radius:999px;font-weight:600}
+.badge-repeat{background:rgba(52,211,153,.16);color:var(--success)}.badge-once{background:rgba(255,255,255,.1);color:var(--muted)}.badge-off{background:rgba(251,113,133,.16);color:var(--danger)}
+.badge-priority.high{background:rgba(251,113,133,.2);color:#fecdd3}.badge-priority.med{background:rgba(245,158,11,.2);color:#fde68a}.badge-priority.low{background:rgba(52,211,153,.2);color:#a7f3d0}
+.task-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.icon-btn{padding:6px 10px;font-size:.78rem;border-radius:8px}
+.modal-backdrop{position:fixed;inset:0;background:rgba(4,7,16,.78);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
+.modal-backdrop.active{display:flex}.modal{width:100%;max-width:450px;background:#111833;border:1px solid rgba(56,189,248,.45);border-radius:20px;padding:26px;text-align:center;display:flex;flex-direction:column;gap:14px}
+.modal h3{font-size:1.25rem;color:var(--accent)}.modal p.work-text{font-size:1.05rem;font-weight:600;color:#fff;background:rgba(255,255,255,.06);padding:14px;border-radius:12px}
+.empty-msg{text-align:center;color:var(--muted);font-size:.88rem;padding:18px 0}
+.week-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:8px}
+@media(max-width:700px){.week-grid{grid-template-columns:repeat(2,1fr)}}
+.week-day{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:12px;padding:10px;min-height:90px;font-size:.78rem;cursor:pointer;transition:.2s}
+.week-day:hover{border-color:var(--accent);transform:translateY(-2px)}
+.week-day.today{border-color:var(--accent);background:rgba(56,189,248,.12)}
+.week-day.selected{border:2px solid #a78bfa;background:rgba(139,92,246,.25);box-shadow:0 0 0 2px rgba(139,92,246,.3)}
+.week-day b{display:block;margin-bottom:6px;color:var(--accent)}
+.day-detail{margin-top:10px;padding:12px 14px;border-radius:12px;background:rgba(139,92,246,.14);border:1px solid rgba(139,92,246,.5);font-size:.88rem;line-height:1.6;display:none}
+.day-detail.show{display:block}
+.focus-box{background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4);border-radius:12px;padding:12px;text-align:center;display:none}
+.focus-box.active{display:block}
+#focusTime{font-size:2rem;font-weight:800}
+.auto-badge{font-size:.75rem;background:rgba(52,211,153,.15);color:#a7f3d0;padding:4px 10px;border-radius:999px;border:1px solid rgba(52,211,153,.3)}
+.name-box{width:100%;background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.35);border-radius:12px;padding:12px;text-align:left}
+.name-row{display:flex;gap:8px;margin-top:8px}
+.name-row input{flex:1}
+.day-picker{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.day-btn{padding:7px 10px;font-size:.78rem;border-radius:999px;border:1px solid var(--border);background:rgba(255,255,255,.06);color:var(--muted);cursor:pointer;font-weight:700}
+.day-btn.active{background:rgba(56,189,248,.25);color:#fff;border-color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card clock-panel" id="clockPanel">
+    <div class="top-bar"><div class="ai-badge" id="clockBadge"><span class="pulse-dot"></span><span id="clockStatusLabel">Clock is ON</span></div><div class="on-off-group"><button class="seg-btn on-btn active" id="masterOnBtn">ON</button><button class="seg-btn off-btn" id="masterOffBtn">OFF</button></div></div>
+    <div><span class="auto-badge">✨ Offline Smart AI • Auto Morning 6-9 AM • Auto Night 11 PM - 6 AM</span></div>
+    <div class="name-box" id="nameBox">
+      <div style="font-size:.85rem">👋 <strong id="nameGreeting">Hello! What is your name?</strong></div>
+      <div id="nameDisplay" style="display:none;font-size:.9rem;margin-top:6px">Your Name: <strong id="savedNameText" style="color:#38bdf8"></strong> <button class="btn-ghost" style="padding:4px 10px;font-size:.75rem;margin-left:6px" id="editNameBtn">✏️ Edit Name</button></div>
+      <div class="name-row" id="nameInputRow"><input type="text" id="userNameInput" placeholder="Type your name, e.g. Priya"><button class="btn-primary" id="saveNameBtn" style="flex:0 0 auto;padding:10px 16px">Save</button></div>
+      <div style="font-size:.75rem;color:var(--muted);margin-top:6px" id="nameHint">AI will use this name when it speaks to you.</div>
+    </div>
+    <div class="ring-wrap"><svg class="progress-ring" viewBox="0 0 220 220"><defs><linearGradient id="clockGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#818cf8"/></linearGradient></defs><circle class="ring-bg" cx="110" cy="110" r="100"></circle><circle class="ring-fg" id="secondRing" cx="110" cy="110" r="100"></circle></svg><div class="time-overlay"><div class="digital-time" id="digitalTime">00:00:00</div><div class="ampm" id="ampmText">AM</div></div></div>
+    <div class="date-text" id="dateText">Loading...</div>
+    <div class="next-up">Next Active Reminder:<strong id="nextUpText">No active reminders set</strong></div>
+    <div class="focus-box" id="focusBox"><div>🎯 FOCUS MODE - <span id="focusTaskName">Task</span></div><div id="focusTime">25:00</div><div style="font-size:.8rem">No phone. Just focus.</div><div class="btn-row" style="justify-content:center;margin-top:8px"><button class="btn-ghost" onclick="stopFocus()">Stop</button></div></div>
+    <div class="btn-row" style="width:100%"><button class="btn-ai" id="plannerBtn" style="flex:1">📅 Today's AI Plan</button><button class="btn-ai" id="habitBtn" style="flex:1">📊 Habit Check</button></div>
+    <div class="btn-row" style="width:100%"><button class="btn-ai" id="morningBtn" style="flex:1">☀️ Morning Briefing</button><button class="btn-ai" id="nightBtn" style="flex:1">🌙 Night Mode</button></div>
+    <div id="aiInsight" style="font-size:.82rem;color:#c4b5fd;text-align:left;width:100%;background:rgba(139,92,246,.12);padding:10px 12px;border-radius:10px;line-height:1.5">AI Insight: Type anything in broken English - I will understand like Meta AI, offline.</div>
+  </div>
+  <div class="card">
+    <h2 id="formHeading">Set Daily Order & Time</h2>
+    <form id="taskForm" style="display:flex;flex-direction:column;gap:12px">
+      <div class="input-grid"><div><label>Your Order - Type ANY Broken English, Hinglish, Anything</label><div class="order-input-wrap"><input type="text" id="workInput" placeholder='Try: ave do tis, me gym jana, gim karna, padhai karna' required><button type="button" class="mic-btn" id="micBtn">🎤 <span id="micLabel">Speak</span></button></div></div><div><label>Daily Time</label><input type="time" id="timeInput" required></div></div>
+      <div class="voice-status" id="voiceStatus">Example: "ave do tis" → AI understands: "I have to do this"</div>
+      <!-- NEW: SELECT DAYS -->
+      <div><label>📅 On Which Days? (Tap to select - Task will store only on these days)</label><div class="day-picker" id="dayPicker"><button type="button" class="day-btn active" data-day="0">Mon</button><button type="button" class="day-btn active" data-day="1">Tue</button><button type="button" class="day-btn active" data-day="2">Wed</button><button type="button" class="day-btn active" data-day="3">Thu</button><button type="button" class="day-btn active" data-day="4">Fri</button><button type="button" class="day-btn active" data-day="5">Sat</button><button type="button" class="day-btn active" data-day="6">Sun</button></div><div style="font-size:.75rem;color:var(--muted);margin-top:6px" id="dayHint">All 7 selected = Every day. Select only Mon = Only Monday. Select Mon, Wed, Fri = Only those 3 days.</div></div>
+      <label class="repeat-pill"><span>🔁 Repeat automatically every week</span><input type="checkbox" id="repeatDailyCheck" checked></label>
+      <div><label>AI English Voice</label><select id="voiceSelect"></select></div>
+      <div class="btn-row"><button type="submit" class="btn-primary" id="submitBtn">+ Save Daily Reminder</button><button type="button" class="btn-ghost" id="cancelEditBtn" style="display:none">Cancel Edit</button><button type="button" class="btn-ghost" id="testVoiceBtn">Speak Sample</button></div>
+    </form>
+    <div class="task-list" id="taskList"></div>
+    <div><h2>📅 Weekly View - Tap Any Day To See Only That Day</h2><div class="week-grid" id="weekGrid"></div><div class="day-detail" id="dayDetail"></div></div>
+  </div>
+</div>
+<div class="modal-backdrop" id="reminderModal"><div class="modal"><div class="ai-badge" style="margin:0 auto">AI Daily Reminder</div><h3 id="modalTimeLabel">It's Time!</h3><p class="work-text" id="modalWorkText"></p><div class="btn-row"><button class="btn-ghost" id="repeatBtn">Speak Again</button><button class="btn-ghost" id="snoozeBtn">Snooze 5m</button><button class="btn-primary" id="doneBtn">Done Today</button></div></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const clockPanel=$("clockPanel"),clockBadge=$("clockBadge"),clockStatusLabel=$("clockStatusLabel"),masterOnBtn=$("masterOnBtn"),masterOffBtn=$("masterOffBtn"),digitalTimeEl=$("digitalTime"),ampmTextEl=$("ampmText"),dateTextEl=$("dateText"),secondRing=$("secondRing"),nextUpText=$("nextUpText"),formHeading=$("formHeading"),taskForm=$("taskForm"),workInput=$("workInput"),micBtn=$("micBtn"),micLabel=$("micLabel"),voiceStatus=$("voiceStatus"),timeInput=$("timeInput"),repeatDailyCheck=$("repeatDailyCheck"),voiceSelect=$("voiceSelect"),submitBtn=$("submitBtn"),cancelEditBtn=$("cancelEditBtn"),taskListEl=$("taskList"),testVoiceBtn=$("testVoiceBtn"),reminderModal=$("reminderModal"),modalTimeLabel=$("modalTimeLabel"),modalWorkText=$("modalWorkText"),repeatBtn=$("repeatBtn"),snoozeBtn=$("snoozeBtn"),doneBtn=$("doneBtn"),plannerBtn=$("plannerBtn"),habitBtn=$("habitBtn"),aiInsight=$("aiInsight"),weekGrid=$("weekGrid"),morningBtn=$("morningBtn"),nightBtn=$("nightBtn"),focusBox=$("focusBox"),focusTimeEl=$("focusTime"),focusTaskName=$("focusTaskName"),dayDetail=$("dayDetail"),dayPicker=$("dayPicker");
+const userNameInput=$("userNameInput"), saveNameBtn=$("saveNameBtn"), editNameBtn=$("editNameBtn"), nameDisplay=$("nameDisplay"), savedNameText=$("savedNameText"), nameInputRow=$("nameInputRow"), nameGreeting=$("nameGreeting");
+let userName = localStorage.getItem("ai_user_name") || "";
+function getUserName(){ return userName || "Friend"; }
+function refreshNameUI(){ if(userName){ nameGreeting.textContent=`Hello ${userName}! 👋`; savedNameText.textContent=userName; nameDisplay.style.display="block"; nameInputRow.style.display="none"; } else { nameGreeting.textContent="Hello! What is your name?"; nameDisplay.style.display="none"; nameInputRow.style.display="flex"; } }
+function saveUserName(){ const n=userNameInput.value.trim(); if(!n){ alert("Please type your name first"); return; } userName=n.charAt(0).toUpperCase()+n.slice(1); localStorage.setItem("ai_user_name",userName); refreshNameUI(); speakSentence(`Nice to meet you, ${userName}! I saved your name. From now, I will call you by your name.`,true); }
+saveNameBtn.onclick=saveUserName; userNameInput.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); saveUserName(); }}); editNameBtn.onclick=()=>{ userNameInput.value=userName; nameInputRow.style.display="flex"; nameDisplay.style.display="none"; nameGreeting.textContent="Change your name:"; userNameInput.focus(); };
+refreshNameUI();
+let masterClockEnabled=localStorage.getItem("ai_clock_master_enabled_v1")!=="false";
+// FIXED: Tasks now have days[] and completedDays{} - not single completedDate
+let tasks=JSON.parse(localStorage.getItem("ai_clock_daily_tasks_v2")||"[]").map(t=>{
+  // Migrate old tasks: if no days, assume all 7 days if repeatDaily, else only today
+  if(!t.days){
+    const todayIdx=(new Date().getDay()+6)%7;
+    t.days = t.repeatDaily ? [0,1,2,3,4,5,6] : [todayIdx];
+  }
+  if(!t.completedDays) t.completedDays = {};
+  if(t.completedDate && !t.completedDays[t.completedDate]) t.completedDays[t.completedDate]=true;
+  return {enabled:t.enabled!==undefined?Boolean(t.enabled):true, ...t};
+});
+let stats=JSON.parse(localStorage.getItem("ai_clock_stats_v1")||'{"done":0,"snoozed":0,"points":0}');
+let editingTaskId=null,activeAlertTask=null,activeSpokenSentence="",englishVoices=[],focusInterval=null,focusSeconds=25*60;
+let selectedDayIndex=null;
+let selectedDays=[0,1,2,3,4,5,6]; // Currently selected in form
+// Day picker clicks
+dayPicker.addEventListener("click", e=>{
+  const b=e.target.closest(".day-btn"); if(!b) return;
+  const d=parseInt(b.dataset.day);
+  if(selectedDays.includes(d)) selectedDays=selectedDays.filter(x=>x!==d); else selectedDays.push(d);
+  selectedDays.sort((a,b)=>a-b);
+  // Update UI
+  document.querySelectorAll(".day-btn").forEach(btn=>{ btn.classList.toggle("active", selectedDays.includes(parseInt(btn.dataset.day))); });
+  if(selectedDays.length===0){ document.getElementById("dayHint").textContent="⚠️ Please select at least 1 day"; }
+  else if(selectedDays.length===7){ document.getElementById("dayHint").textContent="All 7 selected = Every day."; }
+  else { const names=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]; document.getElementById("dayHint").textContent="Selected: "+selectedDays.map(i=>names[i]).join(", "); }
+});
+function setDayPicker(days){ selectedDays=[...days]; document.querySelectorAll(".day-btn").forEach(btn=>{ btn.classList.toggle("active", selectedDays.includes(parseInt(btn.dataset.day))); }); }
+function saveStats(){localStorage.setItem("ai_clock_stats_v1",JSON.stringify(stats))}
+function getTodayDateKey(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
+function getDateKeyForDayOffset(dayIndex){
+  // Get date of that weekday in THIS week (Mon=0)
+  const now=new Date(); const todayIdx=(now.getDay()+6)%7; const diff=dayIndex-todayIdx;
+  const d=new Date(now); d.setDate(now.getDate()+diff); return getTodayDateKey(d);
+}
+function saveTasks(){localStorage.setItem("ai_clock_daily_tasks_v2",JSON.stringify(tasks))}
+function getPriority(w){const l=arrangeProperAction(w).toLowerCase();if(l.includes("assignment")||l.includes("exam")||l.includes("homework")||l.includes("study")||l.includes("class"))return "high";if(l.includes("reel")||l.includes("game")||l.includes("movie")||l.includes("youtube"))return "low";return "med"}
+function priorityScore(p){return p==="high"?0:p==="med"?1:2}
+function sortTasks(){tasks.sort((a,b)=>priorityScore(getPriority(a.work))-priorityScore(getPriority(b.work))||a.time.localeCompare(b.time))}
+function setMasterClockState(on){masterClockEnabled=Boolean(on);localStorage.setItem("ai_clock_master_enabled_v1",String(on));masterOnBtn.classList.toggle("active",on);masterOffBtn.classList.toggle("active",!on);if(on){clockPanel.classList.remove("clock-off");clockBadge.classList.remove("off-mode");clockStatusLabel.textContent="Clock is ON"}else{clockPanel.classList.add("clock-off");clockBadge.classList.add("off-mode");clockStatusLabel.textContent="Clock is OFF";reminderModal.classList.remove("active");if("speechSynthesis" in window)speechSynthesis.cancel()}renderTasks()}
+masterOnBtn.onclick=()=>setMasterClockState(true);masterOffBtn.onclick=()=>setMasterClockState(false);
+function format12Hour(h){if(!h||!h.includes(":"))return "8:00 PM";const [hs,ms]=h.split(":");let hh=parseInt(hs,10);const s=hh>=12?"PM":"AM";hh=hh%12||12;return `${hh}:${ms} ${s}`}
+function similarity(a,b){a=a.toLowerCase();b=b.toLowerCase();if(a===b)return 1;const longer=Math.max(a.length,b.length);if(longer===0)return 1;let prev=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let cur=[i];for(let j=1;j<=b.length;j++){cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));}prev=cur;}return 1-prev[b.length]/longer;}
+function fuzzyHas(text,targets){const words=text.toLowerCase().split(/[^a-z]+/).filter(Boolean);for(let w of words){for(let t of targets){if(w===t)return true;if(similarity(w,t)>=0.72)return true;if(w.length>=4&&t.length>=4&&(w.startsWith(t.slice(0,4))||t.startsWith(w.slice(0,4))))return true;}}const low=text.toLowerCase();return targets.some(t=>low.includes(t));}
+function fixBrokenWords(text){let s=" "+text.toLowerCase()+" ";const map={" ave ":" have "," av ":" have "," hav ":" have "," hve ":" have "," tis ":" this "," dis ":" this "," diss ":" this "," dat ":" that "," des ":" this "," wil ":" will "," wll ":" will "," wiil ":" will "," wnt ":" want "," wana ":" want to "," wanna ":" want to "," gona ":" going to "," gonna ":" going to "," me ":" i "," mujhe ":" i "," mera ":" my "," meri ":" my "," jana ":" go "," jane ":" go "," ja ":" go "," karna ":" do "," karna hai ":" do "," karna he ":" do "," padhai ":" study "," padhna ":" study "," padh ":" study "," neend ":" sleep "," sona ":" sleep "," so ja ":" sleep "," khana ":" eat "," kha ":" eat "," sabji ":" vegetables "," sabzi ":" vegetables "," gim ":" gym "," jym ":" gym "," jymn ":" gym "," exersise ":" exercise "," excercise ":" exercise "," homwork ":" homework "," homwrok ":" homework "," assi ":" assignment "," assinment ":" assignment "," footbal ":" football "," crickt ":" cricket "," shoppin ":" shopping "," vegitable ":" vegetables "," vegitables ":" vegetables "," teh ":" the "," taht ":" that "," tommorow ":" tomorrow "," tmrw ":" tomorrow "," todya ":" today "," plz ":" please "," pls ":" please "," bcoz ":" because "," u ":" you "," ur ":" your "};for(let k in map){s=s.split(k).join(map[k]);}return s.trim();}
+function arrangeProperAction(rawInput){if(!rawInput)return "complete your scheduled task";let raw=rawInput.trim();let cleaned=fixBrokenWords(raw);let s=cleaned.toLowerCase();s=s.replace(/^(please\s+)/,"").replace(/^(i\s+(will|'ll|am going to|going to|want to|need to|have to|gotta|plan to|am)\s+)/,"").replace(/^(i\s+have\s+)/,"").replace(/^(my\s+plan\s+is\s+to\s+)/,"").replace(/^(to\s+)/,"").replace(/^going to\s+/,"").trim();if(fuzzyHas(s,["gym","workout","exercise","yoga","pushup"]))return "Go to the gym";if(fuzzyHas(s,["market","bazar","bazaar","shop","shopping","grocery"])||fuzzyHas(s,["vegetables","milk","bread","sabji"])){if(fuzzyHas(s,["vegetables","sabji"]))return "Go to the market to buy vegetables";if(fuzzyHas(s,["milk"]))return "Go to the market to buy milk";if(fuzzyHas(s,["grocery"]))return "Go to the market to buy groceries";return "Go to the market";}if(fuzzyHas(s,["study","homework","assignment","exam","maths","science","lesson","book"])){if(fuzzyHas(s,["assignment"]))return "Complete your assignment";if(fuzzyHas(s,["homework"]))return "Complete your homework";if(fuzzyHas(s,["exam"]))return "Study for your exam";if(fuzzyHas(s,["maths","math"]))return "Study maths";return "Study your lessons";}if(fuzzyHas(s,["sleep","bed"]))return "Go to sleep";if(fuzzyHas(s,["lunch"]))return "Have your lunch";if(fuzzyHas(s,["dinner"]))return "Have your dinner";if(fuzzyHas(s,["breakfast"]))return "Have your breakfast";if(fuzzyHas(s,["eat","food"]))return "Have your food";if(fuzzyHas(s,["walk","walking"]))return "Go for a walk";if(fuzzyHas(s,["run","running","jog"]))return "Go for a run";if(fuzzyHas(s,["football"]))return "Play football";if(fuzzyHas(s,["cricket"]))return "Play cricket";if(fuzzyHas(s,["play","game"]))return "Play game";if(fuzzyHas(s,["clean","room"]))return "Clean your room";if(fuzzyHas(s,["bath","shower"]))return "Take a bath";if(fuzzyHas(s,["mom","mummy"]))return "Call your mom";if(fuzzyHas(s,["dad","papa"]))return "Call your dad";if(fuzzyHas(s,["call","phone","friend"]))return "Make a phone call";if(fuzzyHas(s,["water","drink"]))return "Drink water";if(fuzzyHas(s,["medicine","tablet","dawai"]))return "Take your medicine";if(fuzzyHas(s,["school"]))return "Go to school";if(fuzzyHas(s,["college"]))return "Go to college";if(fuzzyHas(s,["office","work","job"]))return "Go to work";if(s==="have do this"||s==="do this"||s==="have to do this"||s==="do tis"||s.includes("do this"))return "Complete this task";let fallback=s.replace(/^playing\s+/,"play ").replace(/^studying\s+/,"study ").replace(/^going to\s+/,"").replace(/\s+for buy\s+/," to buy ");if(fallback.length<2)return "Complete this task";return fallback.charAt(0).toUpperCase()+fallback.slice(1);}
+function buildSentence(raw,hhmm){const a=arrangeProperAction(raw);const name=getUserName();return `Hello ${name}! It is ${format12Hour(hhmm)}. You planned to ${a.charAt(0).toLowerCase()+a.slice(1)}, so it is time to ${a.charAt(0).toLowerCase()+a.slice(1)} now.`}
+function updatePreview(){}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,isListening=false;
+if(SR){rec=new SR();rec.lang="en-US";rec.interimResults=true;rec.onstart=()=>{isListening=true;micBtn.classList.add("listening");micLabel.textContent="Listening...";voiceStatus.textContent="Listening..."};rec.onresult=e=>{let t="";for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;workInput.value=t.trim();updatePreview()};rec.onend=()=>{isListening=false;micBtn.classList.remove("listening");micLabel.textContent="Speak"};micBtn.onclick=()=>{if(isListening)rec.stop();else{try{rec.start()}catch(e){}}}}
+function populateVoices(){if(!("speechSynthesis" in window))return;const all=speechSynthesis.getVoices();englishVoices=all.filter(v=>v.lang&&v.lang.toLowerCase().startsWith("en"));const pool=englishVoices.length?englishVoices:all;voiceSelect.innerHTML="";pool.forEach((v,i)=>{const o=document.createElement("option");o.value=v.voiceURI;o.textContent=`${v.name} (${v.lang})`;voiceSelect.appendChild(o)})}
+if("speechSynthesis" in window){populateVoices();speechSynthesis.onvoiceschanged=populateVoices}
+function playChime(){if(!masterClockEnabled)return;try{const c=new (window.AudioContext||window.webkitAudioContext)();[523,659,783].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.setValueAtTime(.14,c.currentTime+i*.16);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+i*.16+.5);o.connect(g);g.connect(c.destination);o.start(c.currentTime+i*.16);o.stop(c.currentTime+i*.16+.5)})}catch(e){}}
+function speakSentence(s,force=false){if(!force&&!masterClockEnabled)return;if(!("speechSynthesis" in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(s);u.lang="en-US";u.rate=.96;const sel=englishVoices.find(v=>v.voiceURI===voiceSelect.value);if(sel){u.voice=sel;u.lang=sel.lang}speechSynthesis.speak(u)}
+// FIXED: isDone now checks per-date, not whole task
+function isDone(t,k){ if(t.completedDays) return !!t.completedDays[k]; if(t.repeatDaily) return t.completedDate===k; return Boolean(t.doneOnce); }
+function markDone(t,k){ if(!t.completedDays) t.completedDays={}; t.completedDays[k]=true; if(t.repeatDaily) t.completedDate=k; else t.doneOnce=true; }
+function unmarkDone(t,k){ if(t.completedDays) delete t.completedDays[k]; if(t.repeatDaily && t.completedDate===k) t.completedDate=""; else t.doneOnce=false; }
+function triggerAlert(task,time){if(!masterClockEnabled)return;activeAlertTask=task;const sen=buildSentence(task.work,time);activeSpokenSentence=sen;modalTimeLabel.textContent=`It is ${format12Hour(time)}`;modalWorkText.textContent=sen;reminderModal.classList.add("active");playChime();setTimeout(()=>speakSentence(sen),450)}
+function resetForm(){editingTaskId=null;formHeading.textContent="Set Daily Order & Time";submitBtn.textContent="+ Save Daily Reminder";cancelEditBtn.style.display="none";workInput.value="";repeatDailyCheck.checked=true;setDayPicker([0,1,2,3,4,5,6]);updatePreview()}
+function getTasksForDay(dayIndex){ return tasks.filter(t=>t.enabled && t.days && t.days.includes(dayIndex)); }
+function renderWeek(){
+  const days=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]; const fullNames=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]; const todayIdx=(new Date().getDay()+6)%7;
+  weekGrid.innerHTML=days.map((d,i)=>{
+    const list=getTasksForDay(i).map(t=>{
+      const dateKey=getDateKeyForDayOffset(i); const done=isDone(t,dateKey);
+      return `• ${arrangeProperAction(t.work)} - ${format12Hour(t.time)} ${done?"✓":""}`;
+    }).join("<br>")||"No task";
+    return `<div class="week-day ${i===todayIdx?"today":""} ${i===selectedDayIndex?"selected":""}" data-day="${i}"><b>${d} ${i===todayIdx?"(Today)":""}</b>${list}</div>`
+  }).join("");
+  if(selectedDayIndex!==null){
+    const dayTasks=getTasksForDay(selectedDayIndex); const dayName=fullNames[selectedDayIndex]; const isToday=selectedDayIndex===todayIdx; const dateKey=getDateKeyForDayOffset(selectedDayIndex);
+    let html=`<strong>📅 ${dayName} ${isToday?"(Today)":""}</strong> — ${dayTasks.length} task(s) <button onclick="clearDaySelection()" style="float:right;padding:4px 10px;font-size:.75rem" class="btn-ghost">✕ Show Full Week</button><br>`;
+    if(dayTasks.length===0) html+=`No tasks for ${dayName}. Enjoy your free day, ${getUserName()}!`;
+    else dayTasks.forEach(t=>{ const done=isDone(t,dateKey); html+=`• <strong>${arrangeProperAction(t.work)}</strong> at ${format12Hour(t.time)} [${getPriority(t.work).toUpperCase()}] ${t.repeatDaily?"🔁 Weekly":"One-Time"} ${done?"✓ Done":""}<br>`; });
+    dayDetail.innerHTML=html; dayDetail.classList.add("show");
+  } else { dayDetail.innerHTML=""; dayDetail.classList.remove("show"); }
+}
+function clearDaySelection(){ selectedDayIndex=null; renderWeek(); }
+weekGrid.addEventListener("click", e=>{ const dayEl=e.target.closest(".week-day"); if(!dayEl) return; const idx=parseInt(dayEl.dataset.day); if(selectedDayIndex===idx) selectedDayIndex=null; else selectedDayIndex=idx; renderWeek(); if(selectedDayIndex!==null){ const names=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]; const count=getTasksForDay(selectedDayIndex).length; speakSentence(`Showing ${names[selectedDayIndex]}. You have ${count} tasks that day, ${getUserName()}.`,true); }});
+function renderTasks(){
+  const k=getTodayDateKey(); const todayIdx=(new Date().getDay()+6)%7;
+  sortTasks(); taskListEl.innerHTML="";
+  // FIXED: Task list shows only TODAY's tasks (tasks whose days include today)
+  const todayTasks=tasks.filter(t=>t.enabled && t.days && t.days.includes(todayIdx));
+  if(tasks.length===0){ taskListEl.innerHTML=`<div class="empty-msg">No tasks yet. Try: ave do tis</div>`; nextUpText.textContent="No active reminders set"; renderWeek(); return; }
+  if(todayTasks.length===0){ taskListEl.innerHTML=`<div class="empty-msg">No tasks for today. Check Weekly View for other days.</div>`; nextUpText.textContent="No tasks for today"; renderWeek(); return; }
+  const next=todayTasks.find(t=>!isDone(t,k));
+  nextUpText.textContent=next?`${arrangeProperAction(next.work)} at ${format12Hour(next.time)} [${getPriority(next.work).toUpperCase()}]`:"All done for today!";
+  // Show today's tasks, plus show which days they are on
+  const dayNames=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+  todayTasks.forEach(task=>{
+    const arr=arrangeProperAction(task.work),done=isDone(task,k),on=Boolean(task.enabled),pri=getPriority(task.work);
+    const daysText=task.days.length===7?"Every Day":task.days.map(i=>dayNames[i]).join(", ");
+    const item=document.createElement("div");item.className=`task-item ${!on?"disabled-task":""}`;
+    item.innerHTML=`<div class="task-info"><span class="task-title">You Said: "${escapeHtml(task.work)}"</span><span class="task-sub">AI Understood: "${escapeHtml(arr)}"</span><div class="task-meta"><span class="task-time">⏰ ${format12Hour(task.time)}</span><span class="badge-priority ${pri}">${pri.toUpperCase()}</span><span class="badge-repeat">📅 ${daysText}</span>${done?`<span class="badge-repeat">✓ Done Today</span>`:""}</div></div><div class="task-actions"><button class="btn-ghost icon-btn" data-act="focus" data-id="${task.id}">🎯 Focus 25m</button><button class="btn-ghost icon-btn" data-act="edit" data-id="${task.id}">Edit</button><button class="btn-ghost icon-btn" data-act="toggle" data-id="${task.id}">${done?"Undo":"Done"}</button><button class="btn-ghost icon-btn" style="color:#fb7185" data-act="del" data-id="${task.id}">Delete</button></div>`;
+    taskListEl.appendChild(item)
+  });
+  renderWeek(); aiInsight.textContent=`AI Insight: Hello ${getUserName()}! You have ${tasks.length} tasks total. Points: ${stats.points} | Done: ${stats.done} | Snoozed: ${stats.snoozed}`
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m]))}
+workInput.addEventListener("input",updatePreview);timeInput.addEventListener("change",updatePreview);cancelEditBtn.onclick=resetForm;
+taskForm.addEventListener("submit",e=>{e.preventDefault();if(rec&&isListening)rec.stop();const w=workInput.value.trim(),t=timeInput.value;if(!w||!t)return;if(selectedDays.length===0){alert("Please select at least 1 day");return;}if(editingTaskId){const ex=tasks.find(x=>x.id===editingTaskId);if(ex){ex.work=w;ex.time=t;ex.repeatDaily=repeatDailyCheck.checked;ex.enabled=true;ex.days=[...selectedDays]}}else tasks.push({id:Date.now().toString(),work:w,time:t,repeatDaily:repeatDailyCheck.checked,enabled:true,days:[...selectedDays],completedDays:{},completedDate:"",doneOnce:false,triggeredStamp:"",snoozeDate:"",snoozeTime:""});saveTasks();renderTasks();const dayNames=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];const daysText=selectedDays.length===7?"every day":selectedDays.map(i=>dayNames[i]).join(", ");speakSentence(`Got it ${getUserName()}! I understood: ${arrangeProperAction(w)}. I saved it for ${daysText} at ${format12Hour(t)}`);resetForm()});
+taskListEl.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const id=b.dataset.id,act=b.dataset.act,k=getTodayDateKey();const t=tasks.find(x=>x.id===id);if(!t)return;if(act==="focus"){startFocus(t);return}if(act==="edit"){editingTaskId=t.id;workInput.value=t.work;timeInput.value=t.time;repeatDailyCheck.checked=Boolean(t.repeatDaily);setDayPicker(t.days||[0,1,2,3,4,5,6]);formHeading.textContent="Edit Daily Order & Time";submitBtn.textContent="Update Reminder";cancelEditBtn.style.display="inline-block";updatePreview();return}if(act==="toggle"){if(isDone(t,k)){unmarkDone(t,k);}else{markDone(t,k);stats.done++;stats.points+=10;saveStats();speakSentence(`Great job ${getUserName()}! Plus 10 points. Total ${stats.points} points.`,true)}}if(act==="del"){tasks=tasks.filter(x=>x.id!==id);if(editingTaskId===id)resetForm()}saveTasks();renderTasks()});
+function startFocus(task){focusTaskName.textContent=arrangeProperAction(task.work);focusBox.classList.add("active");focusSeconds=25*60;updateFocusDisplay();speakSentence(`Focus mode started for ${arrangeProperAction(task.work)}, ${getUserName()}. Focus for 25 minutes, no phone.`,true);clearInterval(focusInterval);focusInterval=setInterval(()=>{focusSeconds--;updateFocusDisplay();if(focusSeconds<=0){clearInterval(focusInterval);focusBox.classList.remove("active");stats.points+=10;saveStats();renderTasks();speakSentence(`Great focus ${getUserName()}! You completed 25 minutes. Take 5 minutes break. Plus 10 points.`,true);alert(`Focus Complete ${getUserName()}! +10 Points 🎉`)}},1000)}
+function updateFocusDisplay(){const m=Math.floor(focusSeconds/60),s=focusSeconds%60;focusTimeEl.textContent=`${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`}
+function stopFocus(){clearInterval(focusInterval);focusBox.classList.remove("active")}
+function speakMorningBriefing(){if(!masterClockEnabled)return;const today=new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"});const todayIdx=(new Date().getDay()+6)%7;const pending=tasks.filter(t=>t.enabled&&t.days&&t.days.includes(todayIdx)&&!isDone(t,getTodayDateKey()));let txt=`Good Morning ${getUserName()}! Today is ${today}. `;if(pending.length===0)txt+=`You have no pending tasks today. Enjoy your day!`;else txt+=`You have ${pending.length} tasks today. First is ${arrangeProperAction(pending[0].work)} at ${format12Hour(pending[0].time)}, it is ${getPriority(pending[0].work)} priority. Have a great day!`;aiInsight.textContent=txt;speakSentence(txt,true)}
+plannerBtn.onclick=()=>{const todayIdx=(new Date().getDay()+6)%7;const pend=tasks.filter(t=>t.enabled&&t.days&&t.days.includes(todayIdx)&&!isDone(t,getTodayDateKey()));if(!pend.length){speakSentence(`All tasks completed, ${getUserName()}.`,true);return}const f=pend[0];const txt=`Good Morning ${getUserName()}! You have ${pend.length} tasks today. First, do ${arrangeProperAction(f.work)} at ${format12Hour(f.time)}, it is ${getPriority(f.work)} priority.`;aiInsight.textContent=txt;speakSentence(txt,true)};
+habitBtn.onclick=()=>{let txt="";if(stats.snoozed>stats.done&&stats.snoozed>0)txt=`Habit Insight ${getUserName()}: You snoozed ${stats.snoozed} times but completed only ${stats.done}. You often miss night tasks. Should I shift them to morning?`;else if(stats.done>=3)txt=`Excellent ${getUserName()}! You completed ${stats.done} tasks, points ${stats.points}. Keep it up.`;else txt=`${getUserName()}, you completed ${stats.done} tasks, points ${stats.points}. Do high priority first in morning.`;aiInsight.textContent=txt;speakSentence(txt,true)};
+morningBtn.onclick=()=>{speakMorningBriefing()};
+nightBtn.onclick=()=>{document.body.classList.toggle("night");speakSentence(document.body.classList.contains("night")?`Night mode on. Good night ${getUserName()}, I will remind you tomorrow.`:`Night mode off, ${getUserName()}.`,true)};
+testVoiceBtn.onclick=()=>{speakSentence(buildSentence(workInput.value.trim()||"ave do tis",timeInput.value||"20:00"),true)};
+repeatBtn.onclick=()=>{if(activeSpokenSentence)speakSentence(activeSpokenSentence,true)};
+doneBtn.onclick=()=>{if(activeAlertTask){const k=getTodayDateKey();markDone(activeAlertTask,k);stats.done++;stats.points+=10;saveStats();saveTasks();renderTasks()}reminderModal.classList.remove("active");speechSynthesis.cancel()};
+snoozeBtn.onclick=()=>{if(activeAlertTask){const now=new Date();now.setMinutes(now.getMinutes()+5);activeAlertTask.snoozeDate=getTodayDateKey(now);activeAlertTask.snoozeTime=`${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;activeAlertTask.triggeredStamp="";stats.snoozed++;saveStats();saveTasks();renderTasks()}reminderModal.classList.remove("active");speechSynthesis.cancel()};
+let morningSpokenToday = localStorage.getItem("ai_morning_spoken_date") || "";
+function autoMorningAndNight(){const now=new Date();const hour=now.getHours();const todayKey=getTodayDateKey(now);const isNightTime=hour>=23||hour<6;if(isNightTime){if(!document.body.classList.contains("night"))document.body.classList.add("night")}else{if(document.body.classList.contains("night"))document.body.classList.remove("night")}const isMorningTime=hour>=6&&hour<9;if(isMorningTime&&morningSpokenToday!==todayKey){setTimeout(()=>{if(localStorage.getItem("ai_morning_spoken_date")!==todayKey){localStorage.setItem("ai_morning_spoken_date",todayKey);morningSpokenToday=todayKey;speakMorningBriefing()}},2000)}}
+setInterval(autoMorningAndNight,60000);autoMorningAndNight();
+let lastDate=getTodayDateKey();
+function updateClock(){const now=new Date(),k=getTodayDateKey(now);if(k!==lastDate){lastDate=k;renderTasks()}const h24=now.getHours(),m=now.getMinutes(),s=now.getSeconds();const ap=h24>=12?"PM":"AM";const h12=h24%12||12;digitalTimeEl.textContent=`${String(h12).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;ampmTextEl.textContent=ap;dateTextEl.textContent=now.toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric",year:"numeric"});secondRing.style.strokeDashoffset=628-(s/60)*628;if(!masterClockEnabled)return;const cur=`${String(h24).padStart(2,"0")}:${String(m).padStart(2,"0")}`;const stamp=`${k}-${cur}`;for(const t of tasks){const todayIdx=(now.getDay()+6)%7;if(!t.enabled)continue;if(!t.days||!t.days.includes(todayIdx))continue;if(isDone(t,k))continue;const target=t.snoozeDate===k&&t.snoozeTime?t.snoozeTime:t.time;if(target===cur&&t.triggeredStamp!==stamp){t.triggeredStamp=stamp;if(t.snoozeDate===k){t.snoozeDate="";t.snoozeTime=""}saveTasks();triggerAlert(t,cur);break}}}
+updatePreview();setMasterClockState(masterClockEnabled);updateClock();setInterval(updateClock,1000);
+</script>
+</body>
+</html>
